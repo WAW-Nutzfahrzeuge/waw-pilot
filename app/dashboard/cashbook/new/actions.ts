@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { randomUUID } from "node:crypto";
 
 import {
     getFinancialCategoryLabel,
@@ -305,6 +306,7 @@ export async function createCashbookEntryAction(
         let depositId: string | null = null;
         try {
             const adminSupabase = createAutomationSupabaseClient();
+            const requestId = randomUUID();
             const { data, error } = await adminSupabase.rpc("create_cash_bank_deposit_with_allocations", {
                 p_company_id: companyId,
                 p_amount: amount,
@@ -314,6 +316,12 @@ export async function createCashbookEntryAction(
             });
             if (error || typeof data !== "string") {
                 const message = error?.message ?? "";
+                // Keep the error useful for diagnosis without logging the
+                // allocation payload, amount, sale IDs, or customer data.
+                console.error("[cashbook] bank deposit RPC failed", {
+                    requestId,
+                    errorCode: error?.code ?? null,
+                });
                 if (message.includes("deposit exceeds available cash balance")) {
                     return { success: false, message: "Die Einzahlung ist höher als der aktuell verfügbare Kassenbestand." };
                 }
@@ -326,7 +334,22 @@ export async function createCashbookEntryAction(
                 if (message.includes("selected cash inflow is unavailable")) {
                     return { success: false, message: "Eine ausgewählte Barzahlung ist nicht mehr verfügbar. Bitte lade die Seite neu." };
                 }
-                throw new Error("Die Einzahlung samt Zuordnung konnte nicht gespeichert werden.");
+                if (error?.code === "PGRST202") {
+                    return {
+                        success: false,
+                        message: `Die Einzahlungsfunktion ist in Supabase nicht verfügbar. Bitte Migration prüfen (Referenz ${requestId}).`,
+                    };
+                }
+                if (error?.code === "42501") {
+                    return {
+                        success: false,
+                        message: `Supabase hat die Einzahlungsbuchung abgewiesen. Bitte RPC-Berechtigung prüfen (Referenz ${requestId}).`,
+                    };
+                }
+                return {
+                    success: false,
+                    message: `Die Einzahlung samt Zuordnung konnte nicht gespeichert werden (Referenz ${requestId}). Bitte vor einem erneuten Versuch prüfen, ob bereits eine Einzahlung angelegt wurde.`,
+                };
             }
             depositId = data;
             await syncCashbookEntryFinancialEntry({ companyId, cashbookEntryId: depositId });
