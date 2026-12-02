@@ -79,6 +79,7 @@ type PurchaseFormInitialValues = {
 type PurchaseFormProps = {
     formData: PurchaseFormData;
     mode?: "create" | "edit";
+    soldVehicle?: boolean;
     initialValues?: PurchaseFormInitialValues;
 };
 
@@ -87,6 +88,7 @@ type SelectionMode = "existing" | "new";
 export function PurchaseForm({
     formData,
     mode = "create",
+    soldVehicle = false,
     initialValues,
 }: PurchaseFormProps) {
     const action =
@@ -235,6 +237,7 @@ export function PurchaseForm({
 
     const visibleMessage = clientErrorMessage ?? state.message;
     const isSubmitting = isPending;
+    const soldVehicleEdit = mode === "edit" && soldVehicle;
 
     return (
         <div className="space-y-6">
@@ -242,7 +245,9 @@ export function PurchaseForm({
                 eyebrow="Fahrzeug ankaufen"
                 title={mode === "edit" ? "Fahrzeugankauf bearbeiten" : "Ankauf erfassen"}
                 description={
-                    mode === "edit"
+                    soldVehicleEdit
+                        ? "Das Fahrzeug ist verkauft. In diesem Formular kannst du ausschließlich das Rechnungsdatum ändern."
+                        : mode === "edit"
                         ? "Bearbeite Ankaufsdaten, Verkäufer, Fahrzeug und Dokumente."
                         : "Erfasse Fahrzeug, Verkäufer, Ankauf und Dokumente in einem Ablauf."
                 }
@@ -271,6 +276,16 @@ export function PurchaseForm({
                 ) : null}
                 <input type="hidden" name="vehicle_mode" value={vehicleMode} />
                 <input type="hidden" name="seller_mode" value={sellerMode} />
+                {soldVehicleEdit ? (
+                    <>
+                        <input type="hidden" name="sold_date_only" value="1" />
+                        <input
+                            type="hidden"
+                            name="original_purchase_date"
+                            value={initialValues?.purchase_date ?? ""}
+                        />
+                    </>
+                ) : null}
 
                 {visibleMessage ? (
                     <ActionMessage
@@ -280,6 +295,27 @@ export function PurchaseForm({
                     />
                 ) : null}
 
+                {soldVehicleEdit ? (
+                    <Card className="rounded-3xl border-cyan-100 bg-white/90 shadow-sm">
+                        <CardContent className="space-y-5 p-5">
+                            <SectionTitle
+                                icon={CalendarDays}
+                                title="Rechnungsdatum ändern"
+                                description="Es wird nur das Rechnungsdatum der Einkaufsakte geändert. Verkaufs-, Betrags- und Zahlungsdaten bleiben unverändert."
+                            />
+                            <div className="max-w-md">
+                                <FormField
+                                    label="Rechnungsdatum"
+                                    name="purchase_date"
+                                    type="date"
+                                    defaultValue={initialValues?.purchase_date ?? today}
+                                    required
+                                />
+                            </div>
+                        </CardContent>
+                    </Card>
+                ) : (
+                    <>
                 {mode === "create" ? (
                     <ProgressBar />
                 ) : null}
@@ -374,12 +410,12 @@ export function PurchaseForm({
                         <SectionTitle
                             icon={CalendarDays}
                             title="3. Ankauf erfassen"
-                            description="Ankaufsdatum, Betrag, Steuer und interne Hinweise."
+                            description="Rechnungsdatum, Betrag, Steuer und interne Hinweise."
                         />
 
                         <div className="grid gap-4 md:grid-cols-2">
                             <FormField
-                                label="Ankaufsdatum"
+                                label="Rechnungsdatum"
                                 name="purchase_date"
                                 type="date"
                                 defaultValue={initialValues?.purchase_date ?? today}
@@ -496,6 +532,8 @@ export function PurchaseForm({
                         />
                     </CardContent>
                 </Card>
+                    </>
+                )}
 
                 <div className="sticky bottom-0 z-10 -mx-4 border-t border-slate-200 bg-white/85 px-4 py-4 backdrop-blur md:static md:mx-0 md:border-0 md:bg-transparent md:px-0 md:py-0">
                     <div className="flex flex-col-reverse gap-3 md:flex-row md:justify-end">
@@ -518,10 +556,14 @@ export function PurchaseForm({
                                 <Save className="mr-2 size-4" />
                             )}
                             {isSubmitting
-                                ? mode === "edit"
+                                ? soldVehicleEdit
+                                    ? "Rechnungsdatum wird gespeichert..."
+                                    : mode === "edit"
                                     ? "Änderungen werden gespeichert..."
                                     : "Ankauf wird gespeichert..."
-                                : mode === "edit"
+                                : soldVehicleEdit
+                                    ? "Rechnungsdatum speichern"
+                                    : mode === "edit"
                                   ? "Änderungen speichern"
                                   : "Ankauf speichern"}
                         </Button>

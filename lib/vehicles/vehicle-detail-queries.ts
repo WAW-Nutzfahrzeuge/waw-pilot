@@ -77,6 +77,7 @@ type InvoiceRow = {
 type PurchaseRow = {
     id: string;
     purchase_number: string | null;
+    purchase_date: string | null;
 };
 
 export type VehicleDetailDocument = {
@@ -128,6 +129,7 @@ export type VehicleDetail = {
     damage_notes: string | null;
     show_damage_on_invoice: boolean;
     created_at: string;
+    purchase_date: string | null;
     purchase_id: string | null;
     purchase_number: string | null;
 
@@ -341,7 +343,7 @@ export async function getVehicleDetail(
         .order("sale_date", { ascending: false });
     const purchasePromise = supabase
         .from("purchase_cases")
-        .select("id, purchase_number")
+        .select("id, purchase_number, purchase_date")
         .eq("company_id", companyId)
         .eq("vehicle_id", vehicleId)
         .order("created_at", { ascending: false })
@@ -514,6 +516,7 @@ export async function getVehicleDetail(
         damage_notes: vehicle.damage_notes,
         show_damage_on_invoice: Boolean(vehicle.show_damage_on_invoice),
         created_at: vehicle.created_at,
+        purchase_date: purchase?.purchase_date ?? null,
         purchase_id: purchase?.id ?? null,
         purchase_number: purchase?.purchase_number ?? null,
 

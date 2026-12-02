@@ -783,7 +783,7 @@ export async function createPurchaseCaseAction(
     });
 
     if (!purchaseDate) {
-        return { success: false, message: "Bitte wähle ein Ankaufsdatum aus." };
+        return { success: false, message: "Bitte wähle ein Rechnungsdatum aus." };
     }
 
     if (netAmount === null || netAmount <= 0) {

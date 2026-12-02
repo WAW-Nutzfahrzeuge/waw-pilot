@@ -309,8 +309,8 @@ export function VehicleDetail({
                                     value={vehicle.vehicle_category ?? "—"}
                                 />
                                 <InfoRow
-                                    label="Angelegt am"
-                                    value={formatDate(vehicle.created_at)}
+                                    label="Rechnungsdatum"
+                                    value={formatDate(vehicle.purchase_date)}
                                 />
                             </div>
                         </CardContent>

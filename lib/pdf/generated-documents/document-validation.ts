@@ -310,8 +310,8 @@ const purchaseBaseRules: GeneratedDocumentValidationRule[] = [
     },
     {
         field: "purchase.purchaseDate",
-        label: "Ankauf: Datum",
-        message: "Das Ankaufsdatum fehlt.",
+        label: "Ankauf: Rechnungsdatum",
+        message: "Das Rechnungsdatum fehlt.",
     },
     {
         field: "purchase.grossAmount",

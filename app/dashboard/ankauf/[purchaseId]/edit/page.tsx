@@ -21,6 +21,7 @@ export default async function EditPurchasePage({ params }: EditPurchasePageProps
     return (
         <PurchaseForm
             mode="edit"
+            soldVehicle={purchase.vehicle?.status === "sold"}
             formData={formData}
             initialValues={{
                 id: purchase.id,

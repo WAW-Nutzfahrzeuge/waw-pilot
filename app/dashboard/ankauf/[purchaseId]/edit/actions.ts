@@ -39,82 +39,10 @@ function getVehicleActivityName(vehicle: {
     return name || "unbekanntes Fahrzeug";
 }
 
-function redirectWithPurchaseDateStatus(
-    purchaseId: string,
-    status: "saved" | "invalid" | "notFound" | "notSold" | "conflict" | "failed",
-): never {
-    redirect(`/dashboard/ankauf/${encodeURIComponent(purchaseId)}?purchaseDate=${status}`);
-}
-
 function isDateOnly(value: string): boolean {
     if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
     const date = new Date(`${value}T00:00:00.000Z`);
     return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
-}
-
-/** Updates only the purchase date for an already sold vehicle. */
-export async function updateSoldPurchaseDateAction(formData: FormData): Promise<void> {
-    const user = await getCurrentUserContext();
-    const companyId = getCurrentCompanyId();
-    const purchaseId = getStringFormValue(formData, "purchase_id");
-    const purchaseDate = getStringFormValue(formData, "purchase_date");
-    const originalPurchaseDate = getStringFormValue(formData, "original_purchase_date");
-
-    if (!purchaseId) redirect("/dashboard/ankauf");
-    if (!purchaseDate || !isDateOnly(purchaseDate)) {
-        redirectWithPurchaseDateStatus(purchaseId, "invalid");
-    }
-    if (user.companyId !== companyId) redirect("/dashboard/ankauf");
-
-    const supabase = createServerSupabaseClient();
-    const { data: purchase } = await supabase
-        .from("purchase_cases")
-        .select("id, vehicle_id, purchase_number, purchase_date")
-        .eq("id", purchaseId)
-        .eq("company_id", companyId)
-        .maybeSingle();
-
-    if (!purchase) redirectWithPurchaseDateStatus(purchaseId, "notFound");
-
-    const { data: vehicle } = await supabase
-        .from("vehicles")
-        .select("id, status")
-        .eq("id", purchase.vehicle_id)
-        .eq("company_id", companyId)
-        .maybeSingle();
-
-    if (!vehicle) redirectWithPurchaseDateStatus(purchaseId, "notFound");
-    if (vehicle.status !== "sold") redirectWithPurchaseDateStatus(purchaseId, "notSold");
-    if (purchase.purchase_date !== originalPurchaseDate) {
-        redirectWithPurchaseDateStatus(purchaseId, "conflict");
-    }
-
-    if (purchase.purchase_date !== purchaseDate) {
-        const { data: updated, error } = await supabase
-            .from("purchase_cases")
-            .update({ purchase_date: purchaseDate, updated_at: new Date().toISOString() })
-            .eq("id", purchaseId)
-            .eq("company_id", companyId)
-            .eq("purchase_date", originalPurchaseDate)
-            .select("id")
-            .maybeSingle();
-
-        if (error || !updated) redirectWithPurchaseDateStatus(purchaseId, error ? "failed" : "conflict");
-
-        await logActivity({
-            action: `Ankaufsdatum für Ankauf ${purchase.purchase_number ?? purchaseId} geändert: ${purchase.purchase_date} → ${purchaseDate}`,
-            entityType: "purchase",
-            entityId: purchaseId,
-        });
-    }
-
-    revalidatePaths([
-        `/dashboard/ankauf/${purchaseId}`,
-        "/dashboard/ankauf",
-        "/dashboard/vehicles",
-        "/dashboard/reports",
-    ]);
-    redirectWithPurchaseDateStatus(purchaseId, "saved");
 }
 
 export async function updatePurchaseCaseAction(
@@ -144,6 +72,81 @@ export async function updatePurchaseCaseAction(
         };
     }
 
+    if (getStringFormValue(formData, "sold_date_only") === "1") {
+        const user = await getCurrentUserContext();
+        if (user.companyId !== companyId) {
+            return { success: false, message: "Die Firmenzuordnung konnte nicht bestätigt werden." };
+        }
+        if (!purchaseDate || !isDateOnly(purchaseDate)) {
+            return { success: false, message: "Bitte wähle ein gültiges Rechnungsdatum." };
+        }
+
+        const { data: soldPurchase, error: soldPurchaseError } = await supabase
+            .from("purchase_cases")
+            .select("id, vehicle_id, purchase_number, purchase_date")
+            .eq("id", purchaseId)
+            .eq("company_id", companyId)
+            .maybeSingle();
+
+        if (soldPurchaseError || !soldPurchase) {
+            return { success: false, message: "Ankaufsakte wurde nicht gefunden." };
+        }
+
+        const { data: soldVehicle } = await supabase
+            .from("vehicles")
+            .select("id, status")
+            .eq("id", soldPurchase.vehicle_id)
+            .eq("company_id", companyId)
+            .maybeSingle();
+
+        if (!soldVehicle) {
+            return { success: false, message: "Das zugehörige Fahrzeug wurde nicht gefunden." };
+        }
+        if (soldVehicle.status !== "sold") {
+            return { success: false, message: "Das Fahrzeug ist nicht mehr als verkauft markiert. Bitte lade die Akte neu." };
+        }
+
+        const originalPurchaseDate = getStringFormValue(formData, "original_purchase_date");
+        if (!originalPurchaseDate || soldPurchase.purchase_date !== originalPurchaseDate) {
+            return { success: false, message: "Das Rechnungsdatum wurde zwischenzeitlich geändert. Bitte lade die Akte neu." };
+        }
+
+        if (soldPurchase.purchase_date !== purchaseDate) {
+            const { data: updated, error } = await supabase
+                .from("purchase_cases")
+                .update({ purchase_date: purchaseDate, updated_at: new Date().toISOString() })
+                .eq("id", purchaseId)
+                .eq("company_id", companyId)
+                .eq("purchase_date", originalPurchaseDate)
+                .select("id")
+                .maybeSingle();
+
+            if (error || !updated) {
+                return {
+                    success: false,
+                    message: error
+                        ? "Rechnungsdatum konnte nicht gespeichert werden. Bitte versuche es erneut."
+                        : "Das Rechnungsdatum wurde zwischenzeitlich geändert. Bitte lade die Akte neu.",
+                };
+            }
+
+            await logActivity({
+                action: `Rechnungsdatum für Ankauf ${soldPurchase.purchase_number ?? purchaseId} geändert: ${soldPurchase.purchase_date} → ${purchaseDate}`,
+                entityType: "purchase",
+                entityId: purchaseId,
+            });
+        }
+
+        revalidatePaths([
+            `/dashboard/ankauf/${purchaseId}`,
+            "/dashboard/ankauf",
+            `/dashboard/vehicles/${soldPurchase.vehicle_id}`,
+            "/dashboard/vehicles",
+            "/dashboard/reports",
+        ]);
+        redirect(`/dashboard/ankauf/${purchaseId}?purchaseDate=saved`);
+    }
+
     if (!vehicleId) {
         return {
             success: false,
@@ -161,7 +164,7 @@ export async function updatePurchaseCaseAction(
     if (!purchaseDate) {
         return {
             success: false,
-            message: "Bitte wähle ein Ankaufsdatum aus.",
+            message: "Bitte wähle ein Rechnungsdatum aus.",
         };
     }
 
@@ -321,6 +324,8 @@ export async function updatePurchaseCaseAction(
     revalidatePaths([
         `/dashboard/ankauf/${purchaseId}`,
         "/dashboard/ankauf",
+        `/dashboard/vehicles/${vehicleId}`,
+        "/dashboard/vehicles",
         "/dashboard",
         "/dashboard/checks",
         "/dashboard/activities",

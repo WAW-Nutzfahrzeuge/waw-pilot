@@ -11,7 +11,7 @@ type PurchaseDetailPageProps = {
     searchParams?: Promise<{
         sellerSaved?: string;
         vehicleSaved?: string;
-        purchaseDate?: "saved" | "invalid" | "notFound" | "notSold" | "conflict" | "failed";
+        purchaseDate?: "saved";
     }>;
 };
 

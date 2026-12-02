@@ -23,7 +23,7 @@ export const purchaseFormSchema = z.object({
 
     purchasePriceNet: z.string().min(1, "Einkaufspreis ist erforderlich."),
     additionalCostsNet: z.string().optional(),
-    purchaseDate: z.string().min(1, "Ankaufsdatum ist erforderlich."),
+    purchaseDate: z.string().min(1, "Rechnungsdatum ist erforderlich."),
     notes: z.string().optional(),
 });
 

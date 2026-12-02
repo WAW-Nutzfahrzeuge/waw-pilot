@@ -213,7 +213,7 @@ export function VehicleStockSnapshotList({ rows }: VehicleStockSnapshotListProps
                                     Kennzeichen
                                 </th>
                                 <th className="px-4 py-3 font-black print:px-1 print:py-1">
-                                    Ankaufdatum
+                                    Rechnungsdatum
                                 </th>
                                 <th className="px-4 py-3 font-black print:px-1 print:py-1">
                                     Einkaufsnummer

@@ -336,7 +336,7 @@ export function PurchasesOverview({
                                     <th className="px-3 py-4">Ankauf</th>
                                     <th className="px-3 py-4">Verkäufer</th>
                                     <th className="px-3 py-4">Fahrzeug</th>
-                                    <th className="px-3 py-4">Datum</th>
+                                    <th className="px-3 py-4">Rechnungsdatum</th>
                                     <th className="px-3 py-4">Netto</th>
                                     <th className="bg-amber-100/70 px-3 py-4">Umsatzsteuer</th>
                                     <th className="px-3 py-4">Status</th>
