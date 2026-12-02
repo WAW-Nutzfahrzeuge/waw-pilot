@@ -37,6 +37,7 @@ import { Card, CardContent } from "@/components/ui/card";
 import { markPurchasePaidAction } from "@/app/dashboard/ankauf/[purchaseId]/payment-actions";
 import { FlashMessage } from "@/components/shared/flash-message";
 import {
+    PurchaseDateEditDialog,
     PurchaseSellerEditDialog,
     PurchaseVehicleEditDialog,
 } from "@/components/purchases/purchase-record-edit-dialogs";
@@ -54,6 +55,7 @@ type PurchaseDetailProps = {
     canAdminDelete?: boolean;
     sellerSaved?: boolean;
     vehicleSaved?: boolean;
+    purchaseDateStatus?: "saved" | "invalid" | "notFound" | "notSold" | "conflict" | "failed";
 };
 
 export function PurchaseDetail({
@@ -61,6 +63,7 @@ export function PurchaseDetail({
                                    canAdminDelete = false,
                                    sellerSaved = false,
                                    vehicleSaved = false,
+                                   purchaseDateStatus,
                                }: PurchaseDetailProps) {
     const requiredDocumentTypes = new Set(
         getRequiredPurchaseDocumentTypes(purchase.vehicle),
@@ -148,6 +151,27 @@ export function PurchaseDetail({
                 <FlashMessage message="Fahrzeugdaten wurden gespeichert." />
             ) : null}
 
+            {purchaseDateStatus === "saved" ? (
+                <FlashMessage message="Ankaufsdatum wurde gespeichert." />
+            ) : null}
+            {purchaseDateStatus && purchaseDateStatus !== "saved" ? (
+                <FlashMessage
+                    tone="danger"
+                    durationMs={6000}
+                    message={
+                        purchaseDateStatus === "invalid"
+                            ? "Bitte wähle ein gültiges Ankaufsdatum."
+                            : purchaseDateStatus === "notSold"
+                              ? "Das Datum kann hier nur geändert werden, wenn das Fahrzeug verkauft ist."
+                              : purchaseDateStatus === "conflict"
+                                ? "Das Ankaufsdatum wurde zwischenzeitlich geändert. Bitte lade die Akte neu."
+                                : purchaseDateStatus === "notFound"
+                                  ? "Ankauf oder Fahrzeug wurde nicht gefunden."
+                                  : "Ankaufsdatum konnte nicht gespeichert werden. Bitte versuche es erneut."
+                    }
+                />
+            ) : null}
+
             <VehicleFolderCard
                 purchaseId={purchase.id}
                 initialState={{
@@ -214,6 +238,18 @@ export function PurchaseDetail({
                     tone="info"
                 />
             </section>
+
+            {purchase.vehicle?.status === "sold" ? (
+                <div className="flex flex-col gap-3 rounded-2xl border border-cyan-100 bg-cyan-50/60 p-4 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm font-semibold text-cyan-950">
+                        Ankaufsdatum: <span className="font-extrabold">{formatDate(purchase.purchase_date)}</span>
+                    </p>
+                    <PurchaseDateEditDialog
+                        purchaseId={purchase.id}
+                        purchaseDate={purchase.purchase_date}
+                    />
+                </div>
+            ) : null}
 
             <section className="grid gap-6 xl:grid-cols-[0.9fr_1.1fr]">
                 <div className="space-y-6">

@@ -4,6 +4,7 @@ import { Edit3 } from "lucide-react";
 import { useState } from "react";
 
 import { updateCustomerMasterDataAction } from "@/app/dashboard/customers/[customerId]/actions";
+import { updateSoldPurchaseDateAction } from "@/app/dashboard/ankauf/[purchaseId]/edit/actions";
 import { updatePurchaseVehicleAction } from "@/app/dashboard/ankauf/[purchaseId]/record-actions";
 import {
     EMAIL_LANGUAGE_OPTIONS,
@@ -162,6 +163,39 @@ export function PurchaseSellerEditDialog({
                             defaultValue={seller.tax_number ?? ""}
                         />
                     </div>
+        </FormDialog>
+    );
+}
+
+export function PurchaseDateEditDialog({
+    purchaseId,
+    purchaseDate,
+}: {
+    purchaseId: string;
+    purchaseDate: string;
+}) {
+    return (
+        <FormDialog
+            trigger={
+                <Button variant="outline" size="sm" className="rounded-xl bg-white font-bold">
+                    <Edit3 className="mr-2 size-4" />
+                    Ankaufsdatum ändern
+                </Button>
+            }
+            title="Ankaufsdatum ändern"
+            description="Es wird ausschließlich das Ankaufsdatum geändert. Verkaufs-, Rechnungs- und Zahlungsdaten bleiben unverändert."
+            action={updateSoldPurchaseDateAction}
+            submitLabel="Datum speichern"
+        >
+            <input type="hidden" name="purchase_id" value={purchaseId} />
+            <input type="hidden" name="original_purchase_date" value={purchaseDate} />
+            <FormField
+                label="Ankaufsdatum"
+                name="purchase_date"
+                type="date"
+                defaultValue={purchaseDate}
+                required
+            />
         </FormDialog>
     );
 }

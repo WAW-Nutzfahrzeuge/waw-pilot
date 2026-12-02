@@ -11,6 +11,7 @@ type PurchaseDetailPageProps = {
     searchParams?: Promise<{
         sellerSaved?: string;
         vehicleSaved?: string;
+        purchaseDate?: "saved" | "invalid" | "notFound" | "notSold" | "conflict" | "failed";
     }>;
 };
 
@@ -35,6 +36,7 @@ export default async function PurchaseDetailPage({
             canAdminDelete={role === "admin"}
             sellerSaved={resolvedSearchParams?.sellerSaved === "1"}
             vehicleSaved={resolvedSearchParams?.vehicleSaved === "1"}
+            purchaseDateStatus={resolvedSearchParams?.purchaseDate}
         />
     );
 }

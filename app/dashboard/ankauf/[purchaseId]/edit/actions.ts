@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { getDecimalFormValue, getStringFormValue } from "@/lib/actions/form-data";
 import { revalidatePaths } from "@/lib/actions/revalidation";
 import { getCurrentCompanyId } from "@/lib/company";
-import { getOptionalCurrentUserContext } from "@/lib/auth/current-user";
+import { getCurrentUserContext, getOptionalCurrentUserContext } from "@/lib/auth/current-user";
 import { logActivity } from "@/lib/activity/activity-log";
 import { createServerSupabaseClient } from "@/lib/supabase/server";
 import { syncPurchaseDocumentStatus } from "@/lib/purchases/purchase-document-status-sync";
@@ -37,6 +37,84 @@ function getVehicleActivityName(vehicle: {
         .trim();
 
     return name || "unbekanntes Fahrzeug";
+}
+
+function redirectWithPurchaseDateStatus(
+    purchaseId: string,
+    status: "saved" | "invalid" | "notFound" | "notSold" | "conflict" | "failed",
+): never {
+    redirect(`/dashboard/ankauf/${encodeURIComponent(purchaseId)}?purchaseDate=${status}`);
+}
+
+function isDateOnly(value: string): boolean {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isFinite(date.getTime()) && date.toISOString().slice(0, 10) === value;
+}
+
+/** Updates only the purchase date for an already sold vehicle. */
+export async function updateSoldPurchaseDateAction(formData: FormData): Promise<void> {
+    const user = await getCurrentUserContext();
+    const companyId = getCurrentCompanyId();
+    const purchaseId = getStringFormValue(formData, "purchase_id");
+    const purchaseDate = getStringFormValue(formData, "purchase_date");
+    const originalPurchaseDate = getStringFormValue(formData, "original_purchase_date");
+
+    if (!purchaseId) redirect("/dashboard/ankauf");
+    if (!purchaseDate || !isDateOnly(purchaseDate)) {
+        redirectWithPurchaseDateStatus(purchaseId, "invalid");
+    }
+    if (user.companyId !== companyId) redirect("/dashboard/ankauf");
+
+    const supabase = createServerSupabaseClient();
+    const { data: purchase } = await supabase
+        .from("purchase_cases")
+        .select("id, vehicle_id, purchase_number, purchase_date")
+        .eq("id", purchaseId)
+        .eq("company_id", companyId)
+        .maybeSingle();
+
+    if (!purchase) redirectWithPurchaseDateStatus(purchaseId, "notFound");
+
+    const { data: vehicle } = await supabase
+        .from("vehicles")
+        .select("id, status")
+        .eq("id", purchase.vehicle_id)
+        .eq("company_id", companyId)
+        .maybeSingle();
+
+    if (!vehicle) redirectWithPurchaseDateStatus(purchaseId, "notFound");
+    if (vehicle.status !== "sold") redirectWithPurchaseDateStatus(purchaseId, "notSold");
+    if (purchase.purchase_date !== originalPurchaseDate) {
+        redirectWithPurchaseDateStatus(purchaseId, "conflict");
+    }
+
+    if (purchase.purchase_date !== purchaseDate) {
+        const { data: updated, error } = await supabase
+            .from("purchase_cases")
+            .update({ purchase_date: purchaseDate, updated_at: new Date().toISOString() })
+            .eq("id", purchaseId)
+            .eq("company_id", companyId)
+            .eq("purchase_date", originalPurchaseDate)
+            .select("id")
+            .maybeSingle();
+
+        if (error || !updated) redirectWithPurchaseDateStatus(purchaseId, error ? "failed" : "conflict");
+
+        await logActivity({
+            action: `Ankaufsdatum für Ankauf ${purchase.purchase_number ?? purchaseId} geändert: ${purchase.purchase_date} → ${purchaseDate}`,
+            entityType: "purchase",
+            entityId: purchaseId,
+        });
+    }
+
+    revalidatePaths([
+        `/dashboard/ankauf/${purchaseId}`,
+        "/dashboard/ankauf",
+        "/dashboard/vehicles",
+        "/dashboard/reports",
+    ]);
+    redirectWithPurchaseDateStatus(purchaseId, "saved");
 }
 
 export async function updatePurchaseCaseAction(
