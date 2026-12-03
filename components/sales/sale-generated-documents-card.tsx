@@ -3,6 +3,8 @@ import type { ReactNode } from "react";
 import {
     AlertTriangle,
     CheckCircle2,
+    Download,
+    ExternalLink,
     FileCheck2,
     FileSignature,
     FileText,
@@ -408,6 +410,41 @@ function GeneratedDocumentRow({
                 </div>
 
                 <div className="flex flex-col gap-2 border-t-2 border-slate-900/20 pt-4 xl:w-48 xl:border-t-0 xl:pl-4 xl:pt-0">
+                    {document.generatedDocument ? (
+                        <div className="flex flex-wrap gap-2 xl:justify-end">
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-8 rounded-lg px-2.5 text-xs font-bold"
+                            >
+                                <Link
+                                    href={`/api/documents/${document.generatedDocument.id}/file`}
+                                    target="_blank"
+                                    rel="noopener noreferrer"
+                                    aria-label={`${document.label} öffnen`}
+                                >
+                                    <ExternalLink className="mr-1.5 size-3.5" />
+                                    Öffnen
+                                </Link>
+                            </Button>
+                            <Button
+                                asChild
+                                variant="outline"
+                                size="sm"
+                                className="h-8 rounded-lg px-2.5 text-xs font-bold"
+                            >
+                                <Link
+                                    href={`/api/documents/${document.generatedDocument.id}/file?download=1`}
+                                    aria-label={`${document.label} herunterladen`}
+                                >
+                                    <Download className="mr-1.5 size-3.5" />
+                                    Download
+                                </Link>
+                            </Button>
+                        </div>
+                    ) : null}
+
                     {isAutomaticDocument ? (
                         <>
                             <form action={generateSaleDocumentAction}>
