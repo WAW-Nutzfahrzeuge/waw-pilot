@@ -88,6 +88,42 @@ export type FinalizeSaleDocumentUploadInput = PrepareSaleDocumentUploadInput & {
 
 const directSaleUploadPathPattern =
     /^companies\/([0-9a-f-]{36})\/sales\/([0-9a-f-]{36})\/direct\/([a-z0-9_-]+)-([0-9a-f-]{36})(\.[a-z0-9]+)?$/;
+const maxSaleIdentityDocumentPages = 4;
+
+function isPagedSaleDocumentType(documentType: string): boolean {
+    return documentType === "owner_id" || documentType === "commercial_register";
+}
+
+async function assertSaleDocumentPageCapacity(params: {
+    supabase: ReturnType<typeof createServerSupabaseClient>;
+    saleId: string;
+    companyId: string;
+    documentType: string;
+    replacingDocumentId?: string | null;
+}): Promise<void> {
+    if (!isPagedSaleDocumentType(params.documentType)) return;
+
+    let query = params.supabase
+        .from("documents")
+        .select("id", { count: "exact", head: true })
+        .eq("company_id", params.companyId)
+        .eq("sale_id", params.saleId)
+        .eq("document_type", params.documentType)
+        .or("status.is.null,status.neq.missing")
+        .or("archive_status.is.null,archive_status.eq.ACTIVE");
+
+    if (params.replacingDocumentId) {
+        query = query.neq("id", params.replacingDocumentId);
+    }
+
+    const { count, error } = await query;
+    if (error) {
+        throw new Error("Die vorhandenen Dokumentseiten konnten nicht geprüft werden.");
+    }
+    if ((count ?? 0) >= maxSaleIdentityDocumentPages) {
+        throw new Error(`Für diesen Dokumenttyp sind maximal ${maxSaleIdentityDocumentPages} Seiten erlaubt.`);
+    }
+}
 
 function validateDirectSaleUploadInput(input: PrepareSaleDocumentUploadInput): void {
     if (!input.saleId) throw new Error("Verkauf fehlt.");
@@ -167,6 +203,13 @@ export async function prepareSaleDocumentUploadAction(
 
     const companyId = getCurrentCompanyId();
     await loadSaleForDocumentUpload({ saleId: input.saleId, companyId });
+    await assertSaleDocumentPageCapacity({
+        supabase: createServerSupabaseClient(),
+        saleId: input.saleId,
+        companyId,
+        documentType: input.documentType,
+        replacingDocumentId: input.existingDocumentId,
+    });
 
     const safeOriginalName = sanitizeDocumentFileName(input.originalFileName);
     const extension = safeOriginalName.includes(".")
@@ -291,6 +334,19 @@ export async function finalizeSaleDocumentUploadAction(
         }
     }
 
+    try {
+        await assertSaleDocumentPageCapacity({
+            supabase,
+            saleId: input.saleId,
+            companyId,
+            documentType: input.documentType,
+            replacingDocumentId: existingDocument?.id,
+        });
+    } catch (capacityError) {
+        await storage.remove([input.path]);
+        throw capacityError;
+    }
+
     const documentValues = {
         source: "uploaded",
         status: "available",
@@ -338,6 +394,12 @@ export async function finalizeSaleDocumentUploadAction(
                 saleId: input.saleId,
                 message: result.error.message,
             });
+            if (
+                result.error.code === "23514" &&
+                result.error.message.toLowerCase().includes("maximal vier seiten")
+            ) {
+                throw new Error(`Für diesen Dokumenttyp sind maximal ${maxSaleIdentityDocumentPages} Seiten erlaubt.`);
+            }
             throw new Error("Dokument konnte nicht gespeichert werden. Bitte versuche es erneut.");
         }
     }

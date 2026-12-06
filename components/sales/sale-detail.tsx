@@ -16,6 +16,7 @@ import {
     Wallet,
 } from "lucide-react";
 import { SaleDocumentUploadForm } from "@/components/sales/sale-document-upload-form";
+import { SaleDocumentPagesUploadForm } from "@/components/sales/sale-document-pages-upload-form";
 import type {
     SaleDetail as SaleDetailType,
     SaleDetailInvoice,
@@ -76,7 +77,10 @@ import { SaleIdentifierCopy } from "@/components/sales/sale-identifier-copy";
 import { SaleTypeEditDialog } from "@/components/sales/sale-type-edit-dialog";
 import { AutomationReturnReviewForm } from "@/components/sales/automation-return-review-form";
 import { ReclassifySaleCustomDocumentForm } from "@/components/sales/reclassify-sale-custom-document-form";
-import { saleCommercialRegisterDocumentType } from "@/lib/sales/sale-fixed-document-types";
+import {
+    saleCommercialRegisterDocumentType,
+    saleIdentityDocumentType,
+} from "@/lib/sales/sale-fixed-document-types";
 
 type SaleDetailProps = {
     sale: SaleDetailType;
@@ -1169,10 +1173,9 @@ export async function SaleDetail({
                                                 ) : null}
                                             </div>
 
-                                            {requiredDocument.documentType === "owner_id" ? sale.documents
+                                            {requiredDocument.documentType === saleIdentityDocumentType ? sale.documents
                                                 .filter((document) =>
-                                                    document.document_type === "owner_id" &&
-                                                    document.source === "automation_return" &&
+                                                    document.document_type === saleIdentityDocumentType &&
                                                     document.id !== requiredDocument.document?.id,
                                                 )
                                                 .map((document) => {
@@ -1180,9 +1183,11 @@ export async function SaleDetail({
                                                     return (
                                                         <div key={document.id} className="mt-3 rounded-xl border border-cyan-200 bg-cyan-50/60 p-3">
                                                             <p className="break-all text-sm font-bold text-slate-900">Ausweis – {document.file_name}</p>
-                                                            <p className="mt-1 text-xs font-semibold text-slate-600">
-                                                                {reviewStatus === "accepted" ? "Geprüft und freigegeben" : reviewStatus === "rejected" ? "Abgelehnt" : "Prüfung erforderlich · Unterschrift nicht anwendbar"}
-                                                            </p>
+                                                            {document.source === "automation_return" ? (
+                                                                <p className="mt-1 text-xs font-semibold text-slate-600">
+                                                                    {reviewStatus === "accepted" ? "Geprüft und freigegeben" : reviewStatus === "rejected" ? "Abgelehnt" : "Prüfung erforderlich · Unterschrift nicht anwendbar"}
+                                                                </p>
+                                                            ) : <p className="mt-1 text-xs font-semibold text-slate-600">Manuell hochgeladen</p>}
                                                             {isCountryFallbackOwnerId(document.metadata) ? <p className="mt-1 text-xs font-extrabold text-amber-800">Über Länderabgleich zugeordnet – bitte prüfen</p> : null}
                                                             <div className="mt-2 flex flex-wrap gap-2">
                                                                 <Button asChild variant="outline" size="sm" className="rounded-xl font-bold">
@@ -1191,9 +1196,11 @@ export async function SaleDetail({
                                                                 <Button asChild variant="outline" size="sm" className="rounded-xl font-bold">
                                                                     <Link href={`/api/documents/${document.id}/file?download=1`}><Download className="mr-1 size-3.5" />Download</Link>
                                                                 </Button>
-                                                                <DeleteSaleDocumentForm saleId={sale.id} documentId={document.id} />
+                                                                {document.source === "uploaded" || document.source === "automation_return" ? (
+                                                                    <DeleteSaleDocumentForm saleId={sale.id} documentId={document.id} />
+                                                                ) : null}
                                                             </div>
-                                                            {canAdminDelete && ["pending", "needs_review"].includes(reviewStatus ?? "") ? (
+                                                            {document.source === "automation_return" && canAdminDelete && ["pending", "needs_review"].includes(reviewStatus ?? "") ? (
                                                                 <AutomationReturnReviewForm
                                                                     saleId={sale.id}
                                                                     documentId={document.id}
@@ -1270,9 +1277,33 @@ export async function SaleDetail({
                                                     const isExistingOption =
                                                         requiredDocument.document?.document_type ===
                                                         uploadOption.documentType;
-                                                    const replacesExistingUpload =
-                                                        isExistingOption &&
-                                                        requiredDocument.document?.source === "uploaded";
+
+                                                    if (uploadOption.documentType === saleCommercialRegisterDocumentType) {
+                                                        return (
+                                                            <div key={uploadOption.documentType} className="space-y-3">
+                                                                {isExistingOption && requiredDocument.document?.source === "uploaded" ? (
+                                                                    <SaleDocumentUploadForm
+                                                                        saleId={sale.id}
+                                                                        documentType={uploadOption.documentType}
+                                                                        documentLabel={uploadOption.label}
+                                                                        existingDocumentId={requiredDocument.document.id}
+                                                                        existingFileName={getSaleDocumentDisplayFileName(
+                                                                            requiredDocument.document,
+                                                                            sale.sale_number,
+                                                                            sale.invoices,
+                                                                        )}
+                                                                        compressImagesAsPdf
+                                                                    />
+                                                                ) : null}
+                                                                <SaleDocumentPagesUploadForm
+                                                                    saleId={sale.id}
+                                                                    documentType={saleCommercialRegisterDocumentType}
+                                                                    documentLabel={uploadOption.label}
+                                                                    existingCount={commercialRegisterDocuments.length}
+                                                                />
+                                                            </div>
+                                                        );
+                                                    }
 
                                                     return (
                                                         <SaleDocumentUploadForm
@@ -1296,65 +1327,53 @@ export async function SaleDetail({
                                                                       )
                                                                     : null
                                                             }
-                                                                allowMultipleFiles={
-                                                                    uploadOption.documentType === saleCommercialRegisterDocumentType &&
-                                                                    !replacesExistingUpload
-                                                                }
-                                                                compressImagesAsPdf={
-                                                                    uploadOption.documentType === saleCommercialRegisterDocumentType
-                                                                }
                                                         />
                                                     );
                                                 })}
-                                                {requiredDocument.uploadOptions.some(
-                                                    (uploadOption) =>
-                                                        uploadOption.documentType === saleCommercialRegisterDocumentType,
-                                                ) &&
-                                                requiredDocument.document?.document_type === saleCommercialRegisterDocumentType &&
-                                                requiredDocument.document.source === "uploaded" ? (
-                                                    <SaleDocumentUploadForm
-                                                        saleId={sale.id}
-                                                        documentType={saleCommercialRegisterDocumentType}
-                                                        documentLabel="Weitere Handelsregisterseiten oder Dateien"
-                                                        allowMultipleFiles
-                                                        compressImagesAsPdf
-                                                    />
-                                                ) : null}
                                             </div>
                                         ) : (
                                             <div className="mt-4 border-t-2 border-slate-900/20 pt-4">
-                                                <SaleDocumentUploadForm
-                                                    saleId={sale.id}
-                                                    documentType={requiredDocument.documentType}
-                                                    documentLabel={requiredDocument.label}
-                                                    existingDocumentId={
-                                                        requiredDocument.document?.source === "uploaded"
-                                                            ? requiredDocument.document.id
-                                                            : null
-                                                    }
-                                                    existingFileName={getSaleDocumentDisplayFileName(
-                                                        requiredDocument.document,
-                                                        sale.sale_number,
-                                                        sale.invoices,
-                                                    )}
-                                                    allowMultipleFiles={
-                                                        requiredDocument.documentType === saleCommercialRegisterDocumentType &&
-                                                        requiredDocument.document?.source !== "uploaded"
-                                                    }
-                                                    compressImagesAsPdf={
-                                                        requiredDocument.documentType === saleCommercialRegisterDocumentType
-                                                    }
-                                                />
-                                                {requiredDocument.documentType === saleCommercialRegisterDocumentType &&
-                                                requiredDocument.document?.source === "uploaded" ? (
+                                                {requiredDocument.documentType === saleIdentityDocumentType ? (
+                                                    <>
+                                                        {requiredDocument.document?.source === "uploaded" ? (
+                                                            <SaleDocumentUploadForm
+                                                                saleId={sale.id}
+                                                                documentType={saleIdentityDocumentType}
+                                                                documentLabel={requiredDocument.label}
+                                                                existingDocumentId={requiredDocument.document.id}
+                                                                existingFileName={getSaleDocumentDisplayFileName(
+                                                                    requiredDocument.document,
+                                                                    sale.sale_number,
+                                                                    sale.invoices,
+                                                                )}
+                                                            />
+                                                        ) : null}
+                                                        <SaleDocumentPagesUploadForm
+                                                            saleId={sale.id}
+                                                            documentType={saleIdentityDocumentType}
+                                                            documentLabel="Ausweis"
+                                                            existingCount={sale.documents.filter(
+                                                                (document) => document.document_type === saleIdentityDocumentType,
+                                                            ).length}
+                                                        />
+                                                    </>
+                                                ) : (
                                                     <SaleDocumentUploadForm
                                                         saleId={sale.id}
-                                                        documentType={saleCommercialRegisterDocumentType}
-                                                        documentLabel="Weitere Handelsregisterseiten oder Dateien"
-                                                        allowMultipleFiles
-                                                        compressImagesAsPdf
+                                                        documentType={requiredDocument.documentType}
+                                                        documentLabel={requiredDocument.label}
+                                                        existingDocumentId={
+                                                            requiredDocument.document?.source === "uploaded"
+                                                                ? requiredDocument.document.id
+                                                                : null
+                                                        }
+                                                        existingFileName={getSaleDocumentDisplayFileName(
+                                                            requiredDocument.document,
+                                                            sale.sale_number,
+                                                            sale.invoices,
+                                                        )}
                                                     />
-                                                ) : null}
+                                                )}
                                             </div>
                                         )}
                                     </div>
@@ -1419,11 +1438,11 @@ export async function SaleDetail({
                                         </div>
                                     );
                                 })}
-                                <SaleDocumentUploadForm
+                                                <SaleDocumentPagesUploadForm
                                     saleId={sale.id}
                                     documentType={saleCommercialRegisterDocumentType}
                                     documentLabel="Handelsregisterauszug"
-                                    allowMultipleFiles
+                                                    existingCount={commercialRegisterDocuments.length}
                                     compressImagesAsPdf
                                 />
                             </div>
